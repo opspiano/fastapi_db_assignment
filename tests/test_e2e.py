@@ -4,7 +4,7 @@ import time
 import urllib.request
 import uuid
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 BASE_URL = "http://127.0.0.1:8000"
 TEST_EMAIL = f"e2e_{uuid.uuid4().hex[:8]}@example.com"
@@ -48,8 +48,7 @@ def test_register_positive():
         page.click("#registerBtn")
 
         message = page.locator("#message")
-        message.wait_for(state="visible")
-        assert "Registration successful!" in message.inner_text()
+        expect(message).to_contain_text("Registration successful!")
 
         token = page.evaluate("localStorage.getItem('access_token')")
         assert token is not None and len(token) > 10
@@ -67,8 +66,7 @@ def test_login_positive():
         page.click("#loginBtn")
 
         message = page.locator("#message")
-        message.wait_for(state="visible")
-        assert "Login successful!" in message.inner_text()
+        expect(message).to_contain_text("Login successful!")
 
         token = page.evaluate("localStorage.getItem('access_token')")
         assert token is not None and len(token) > 10
@@ -87,8 +85,7 @@ def test_register_short_password_negative():
         page.click("#registerBtn")
 
         message = page.locator("#message")
-        message.wait_for(state="visible")
-        assert "Password must be at least 6 characters" in message.inner_text()
+        expect(message).to_contain_text("Password must be at least 6 characters")
         browser.close()
 
 
@@ -106,6 +103,5 @@ def test_login_wrong_password_negative():
         assert response_info.value.status == 401
 
         message = page.locator("#message")
-        message.wait_for(state="visible")
-        assert "Invalid email or password" in message.inner_text()
+        expect(message).to_contain_text("Invalid email or password")
         browser.close()
