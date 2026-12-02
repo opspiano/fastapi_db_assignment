@@ -5,21 +5,28 @@ from pydantic import BaseModel, EmailStr, ConfigDict, model_validator
 
 
 class UserBase(BaseModel):
-    username: str
     email: EmailStr
 
 
 class UserCreate(UserBase):
+    username: Optional[str] = None
     password: str
 
 
 class UserRead(UserBase):
     id: int
+    username: str
     model_config = ConfigDict(from_attributes=True)
 
 
+class UserAuthResponse(UserRead):
+    access_token: str
+    token_type: str = "bearer"
+
+
 class UserLogin(BaseModel):
-    username: str
+    email: Optional[str] = None
+    username: Optional[str] = None
     password: str
 
 
