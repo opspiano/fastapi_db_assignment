@@ -105,3 +105,68 @@ def test_login_wrong_password_negative():
         message = page.locator("#message")
         expect(message).to_contain_text("Invalid email or password")
         browser.close()
+
+
+def test_calculations_bread_positive():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.goto(f"{BASE_URL}/login.html")
+        page.fill("#email", TEST_EMAIL)
+        page.fill("#password", TEST_PASSWORD)
+        page.click("#loginBtn")
+        expect(page.locator("#message")).to_contain_text("Login successful!")
+
+        page.goto(f"{BASE_URL}/calculations.html")
+        expect(page.locator("#userEmail")).to_contain_text(TEST_EMAIL)
+
+        page.fill("#calcA", "12")
+        page.select_option("#calcType", "Add")
+        page.fill("#calcB", "8")
+        page.click("#addCalcBtn")
+        expect(page.locator("#message")).to_contain_text("Calculation added! Result: 20")
+        expect(page.locator("#calcTableBody")).to_contain_text("20")
+
+        page.locator(".view-btn").first.click()
+        expect(page.locator("#readDetails")).to_contain_text("Result: 20")
+
+        page.locator(".edit-btn").first.click()
+        page.fill("#editA", "15")
+        page.select_option("#editType", "Multiply")
+        page.fill("#editB", "3")
+        page.click("#saveEditBtn")
+        expect(page.locator("#message")).to_contain_text("Calculation updated! Result: 45")
+        expect(page.locator("#calcTableBody")).to_contain_text("45")
+
+        page.locator(".delete-btn").first.click()
+        expect(page.locator("#message")).to_contain_text("Calculation deleted!")
+        browser.close()
+
+
+def test_calculations_negative():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page()
+
+        page.goto(f"{BASE_URL}/calculations.html")
+        expect(page.locator("#authNotice")).to_be_visible()
+
+        page.goto(f"{BASE_URL}/login.html")
+        page.fill("#email", TEST_EMAIL)
+        page.fill("#password", TEST_PASSWORD)
+        page.click("#loginBtn")
+        expect(page.locator("#message")).to_contain_text("Login successful!")
+
+        page.goto(f"{BASE_URL}/calculations.html")
+
+        page.fill("#calcA", "abc")
+        page.fill("#calcB", "5")
+        page.click("#addCalcBtn")
+        expect(page.locator("#message")).to_contain_text("Operands A and B must be valid numbers")
+
+        page.fill("#calcA", "10")
+        page.select_option("#calcType", "Divide")
+        page.fill("#calcB", "0")
+        page.click("#addCalcBtn")
+        expect(page.locator("#message")).to_contain_text("Division by zero is not allowed")
+        browser.close()
