@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calculations BREAD - FastAPI Calculator</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f4f6f8;
+      margin: 0;
+      padding: 24px;
+    }
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 24px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #e5e7eb;
+      padding-bottom: 12px;
+      margin-bottom: 20px;
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: flex-end;
+    }
+    .field {
+      flex: 1;
+      min-width: 120px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+    input, select {
+      width: 100%;
+      padding: 8px;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    button {
+      padding: 9px 14px;
+      background-color: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button.secondary {
+      background-color: #6b7280;
+    }
+    button.danger {
+      background-color: #dc2626;
+    }
+    #message {
+      margin-top: 12px;
+      font-size: 14px;
+      min-height: 20px;
+    }
+    .error {
+      color: #dc2626;
+    }
+    .success {
+      color: #16a34a;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 16px;
+    }
+    th, td {
+      border: 1px solid #e5e7eb;
+      padding: 8px 10px;
+      text-align: left;
+      font-size: 14px;
+    }
+    th {
+      background-color: #f9fafb;
+    }
+    .box {
+      margin-top: 18px;
+      padding: 14px;
+      background-color: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h2>My Calculations</h2>
+      <div>
+        <span id="userEmail"></span>
+        <button type="button" id="logoutBtn" class="secondary">Logout</button>
+      </div>
+    </div>
+
+    <div id="authNotice" class="error hidden">
+      Please <a href="/login.html">login</a> first to manage your calculations.
+    </div>
+
+    <div id="appSection">
+      <h3>Add Calculation</h3>
+      <form id="addForm" novalidate>
+        <div class="row">
+          <div class="field">
+            <label for="calcA">Operand A</label>
+            <input type="text" id="calcA" placeholder="e.g. 10">
+          </div>
+          <div class="field">
+            <label for="calcType">Operation</label>
+            <select id="calcType">
+              <option value="Add">Add (+)</option>
+              <option value="Sub">Sub (-)</option>
+              <option value="Multiply">Multiply (*)</option>
+              <option value="Divide">Divide (/)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="calcB">Operand B</label>
+            <input type="text" id="calcB" placeholder="e.g. 5">
+          </div>
+          <div>
+            <button type="submit" id="addCalcBtn">Add</button>
+          </div>
+        </div>
+      </form>
+
+      <div id="message"></div>
+
+      <div id="readBox" class="box hidden">
+        <h3>Calculation Details</h3>
+        <p id="readDetails"></p>
+      </div>
+
+      <div id="editBox" class="box hidden">
+        <h3>Edit Calculation</h3>
+        <form id="editForm" novalidate>
+          <input type="hidden" id="editId">
+          <div class="row">
+            <div class="field">
+              <label for="editA">Operand A</label>
+              <input type="text" id="editA">
+            </div>
+            <div class="field">
+              <label for="editType">Operation</label>
+              <select id="editType">
+                <option value="Add">Add (+)</option>
+                <option value="Sub">Sub (-)</option>
+                <option value="Multiply">Multiply (*)</option>
+                <option value="Divide">Divide (/)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="editB">Operand B</label>
+              <input type="text" id="editB">
+            </div>
+            <div>
+              <button type="submit" id="saveEditBtn">Save</button>
+              <button type="button" id="cancelEditBtn" class="secondary">Cancel</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <h3>Calculation History</h3>
+      <table id="calcTable">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Operation</th>
+            <th>A</th>
+            <th>B</th>
+            <th>Result</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="calcTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem("access_token");
+    const messageEl = document.getElementById("message");
+    const authNotice = document.getElementById("authNotice");
+    const appSection = document.getElementById("appSection");
+    const allowedTypes = ["Add", "Sub", "Multiply", "Divide"];
+
+    function showMessage(text, isError) {
+      messageEl.textContent = text;
+      messageEl.className = isError ? "error" : "success";
+    }
+
+    function validateInputs(aRaw, bRaw, type) {
+      if (aRaw === "" || bRaw === "" || isNaN(Number(aRaw)) || isNaN(Number(bRaw))) {
+        return "Operands A and B must be valid numbers";
+      }
+      if (!allowedTypes.includes(type)) {
+        return "Invalid operation type";
+      }
+      if (type === "Divide" && bRaw === 0) {
+        return "Division by zero is not allowed";
+      }
+      return null;
+    }
+
+    async function loadUser() {
+      if (!token) {
+        authNotice.classList.remove("hidden");
+        appSection.classList.add("hidden");
+        return false;
+      }
+      const res = await fetch("/users/me", {
+        headers: { "Authorization": "Bearer " + token }
+      });
+      if (!res.ok) {
+        authNotice.classList.remove("hidden");
+        appSection.classList.add("hidden");
+        return false;
+      }
+      const user = await res.json();
+      document.getElementById("userEmail").textContent = user.email + " ";
+      return true;
+    }
+
+    async function loadCalculations() {
+      const res = await fetch("/calculations", {
+        headers: { "Authorization": "Bearer " + token }
+      });
+      if (!res.ok) {
+        showMessage("Failed to load calculations", true);
+        return;
+      }
+      const items = await res.json();
+      const tbody = document.getElementById("calcTableBody");
+      tbody.innerHTML = "";
+      items.forEach((item) => {
+        const tr = document.createElement("tr");
+        tr.setAttribute("data-id", item.id);
+        tr.innerHTML = `
+          <td>${item.id}</td>
+          <td>${item.type}</td>
+          <td>${item.a}</td>
+          <td>${item.b}</td>
+          <td>${item.result}</td>
+          <td>
+            <button type="button" class="secondary view-btn" data-id="${item.id}">View</button>
+            <button type="button" class="edit-btn" data-id="${item.id}">Edit</button>
+            <button type="button" class="danger delete-btn" data-id="${item.id}">Delete</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.querySelectorAll(".view-btn").forEach((btn) => {
+        btn.addEventListener("click", () => viewCalculation(btn.dataset.id));
+      });
+      document.querySelectorAll(".edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => openEditCalculation(btn.dataset.id));
+      });
+      document.querySelectorAll(".delete-btn").forEach((btn) => {
+        btn.addEventListener("click", () => deleteCalculation(btn.dataset.id));
+      });
+    }
+
+    async function viewCalculation(id) {
+      const res = await fetch("/calculations/" + id, {
+        headers: { "Authorization": "Bearer " + token }
+      });
+      if (res.ok) {
+        const item = await res.json();
+        const readBox = document.getElementById("readBox");
+        const readDetails = document.getElementById("readDetails");
+        readDetails.textContent = `ID: ${item.id} | Type: ${item.type} | A: ${item.a} | B: ${item.b} | Result: ${item.result}`;
+        readBox.classList.remove("hidden");
+      } else {
+        showMessage("Calculation not found", true);
+      }
+    }
+
+    async function openEditCalculation(id) {
+      const res = await fetch("/calculations/" + id, {
+        headers: { "Authorization": "Bearer " + token }
+      });
+      if (res.ok) {
+        const item = await res.json();
+        document.getElementById("editId").value = item.id;
+        document.getElementById("editA").value = item.a;
+        document.getElementById("editB").value = item.b;
+        document.getElementById("editType").value = item.type;
+        document.getElementById("editBox").classList.remove("hidden");
+      }
+    }
+
+    async function deleteCalculation(id) {
+      const res = await fetch("/calculations/" + id, {
+        method: "DELETE",
+        headers: { "Authorization": "Bearer " + token }
+      });
+      if (res.ok) {
+        showMessage("Calculation deleted!", false);
+        document.getElementById("readBox").classList.add("hidden");
+        await loadCalculations();
+      } else {
+        showMessage("Failed to delete calculation", true);
+      }
+    }
+
+    document.getElementById("addForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const aRaw = document.getElementById("calcA").value.trim();
+      const bRaw = document.getElementById("calcB").value.trim();
+      const type = document.getElementById("calcType").value;
+
+      const validationError = validateInputs(aRaw, bRaw, type);
+      if (validationError) {
+        showMessage(validationError, true);
+        return;
+      }
+
+      const res = await fetch("/calculations", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + token
+        },
+        body: JSON.stringify({
+          a: Number(aRaw),
+          b: Number(bRaw),
+          type: type
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showMessage("Calculation added! Result: " + data.result, false);
+        document.getElementById("calcA").value = "";
+        document.getElementById("calcB").value = "";
+        await loadCalculations();
+      } else {
+        showMessage(data.detail || "Failed to add calculation", true);
+      }
+    });
+
+    document.getElementById("editForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("editId").value;
+      const aRaw = document.getElementById("editA").value.trim();
+      const bRaw = document.getElementById("editB").value.trim();
+      const type = document.getElementById("editType").value;
+
+      const validationError = validateInputs(aRaw, bRaw, type);
+      if (validationError) {
+        showMessage(validationError, true);
+        return;
+      }
+
+      const res = await fetch("/calculations/" + id, {
+        method: "PUT",
+        headers: {
+          "Authorization": "Bearer " + token
+        },
+        body: JSON.stringify({
+          a: Number(aRaw),
+          b: Number(bRaw),
+          type: type
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showMessage("Calculation updated! Result: " + data.result, false);
+        document.getElementById("editBox").classList.add("hidden");
+        await loadCalculations();
+      } else {
+        showMessage(data.detail || "Failed to update calculation", true);
+      }
+    });
+
+    document.getElementById("cancelEditBtn").addEventListener("click", () => {
+      document.getElementById("editBox").classList.add("hidden");
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("access_token");
+      window.location.href = "/login.html";
+    });
+
+    (async () => {
+      const ok = await loadUser();
+      if (ok) {
+        await loadCalculations();
+      }
+    })();
+  </script>
+</body>
+</html>
