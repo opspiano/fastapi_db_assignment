@@ -76,6 +76,11 @@ def serve_login_page():
     return FileResponse("static/login.html")
 
 
+@app.get("/calculations.html")
+def serve_calculations_page():
+    return FileResponse("static/calculations.html")
+
+
 @app.post("/register", response_model=UserAuthResponse, status_code=status.HTTP_201_CREATED)
 def register_user(user: UserCreate, db: Session = Depends(get_db)):
     if len(user.password) < 6:
@@ -171,37 +176,45 @@ def read_user(user_id: int, db: Session = Depends(get_db)):
 
 
 @app.get("/calculations", response_model=List[CalculationRead])
-def browse_calculations(db: Session = Depends(get_db)):
-    return db.query(Calculation).all()
+def browse_calculations(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return db.query(Calculation).filter(Calculation.user_id == current_user.id).all()
 
 
 @app.get("/calculations/{calc_id}", response_model=CalculationRead)
-def read_calculation(calc_id: int, db: Session = Depends(get_db)):
+def read_calculation(
+    calc_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     db_calc = db.query(Calculation).filter(Calculation.id == calc_id).first()
     if not db_calc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Calculation not found",
         )
+    if db_calc.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to access this calculation",
+        )
     return db_calc
 
 
 @app.post("/calculations", response_model=CalculationRead, status_code=status.HTTP_201_CREATED)
-def add_calculation(calc: CalculationCreate, db: Session = Depends(get_db)):
-    if calc.user_id is not None:
-        user = db.query(User).filter(User.id == calc.user_id).first()
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User not found",
-            )
-
+def add_calculation(
+    calc: CalculationCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     try:
         db_calc = CalculationFactory.create_calculation(
             calc_type=calc.type.value,
             a=calc.a,
             b=calc.b,
-            user_id=calc.user_id,
+            user_id=current_user.id,
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -213,12 +226,22 @@ def add_calculation(calc: CalculationCreate, db: Session = Depends(get_db)):
 
 
 @app.put("/calculations/{calc_id}", response_model=CalculationRead)
-def edit_calculation(calc_id: int, calc_update: CalculationUpdate, db: Session = Depends(get_db)):
+def edit_calculation(
+    calc_id: int,
+    calc_update: CalculationUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     db_calc = db.query(Calculation).filter(Calculation.id == calc_id).first()
     if not db_calc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Calculation not found",
+        )
+    if db_calc.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to modify this calculation",
         )
 
     new_a = calc_update.a if calc_update.a is not None else db_calc.a
@@ -241,13 +264,32 @@ def edit_calculation(calc_id: int, calc_update: CalculationUpdate, db: Session =
     return db.query(Calculation).filter(Calculation.id == calc_id).first()
 
 
+@app.patch("/calculations/{calc_id}", response_model=CalculationRead)
+def patch_calculation(
+    calc_id: int,
+    calc_update: CalculationUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return edit_calculation(calc_id, calc_update, db, current_user)
+
+
 @app.delete("/calculations/{calc_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_calculation(calc_id: int, db: Session = Depends(get_db)):
+def delete_calculation(
+    calc_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     db_calc = db.query(Calculation).filter(Calculation.id == calc_id).first()
     if not db_calc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Calculation not found",
+        )
+    if db_calc.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to delete this calculation",
         )
     db.delete(db_calc)
     db.commit()
