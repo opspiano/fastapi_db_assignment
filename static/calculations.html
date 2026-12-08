@@ -214,7 +214,7 @@
       if (!allowedTypes.includes(type)) {
         return "Invalid operation type";
       }
-      if (type === "Divide" && bRaw === 0) {
+      if (type === "Divide" && Number(bRaw) === 0) {
         return "Division by zero is not allowed";
       }
       return null;
@@ -373,6 +373,7 @@
       const res = await fetch("/calculations/" + id, {
         method: "PUT",
         headers: {
+          "Content-Type": "application/json",
           "Authorization": "Bearer " + token
         },
         body: JSON.stringify({

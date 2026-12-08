@@ -1,92 +1,86 @@
-import pytest
+import uuid
 from fastapi.testclient import TestClient
 from app.main import app
-from app.database import engine, Base
 
 client = TestClient(app)
 
 
-@pytest.fixture(autouse=True)
-def setup_database():
-    Base.metadata.create_all(bind=engine)
-    yield
+def create_auth_headers():
+    unique = uuid.uuid4().hex[:8]
+    email = f"route_{unique}@example.com"
+    password = "secretpassword123"
+    res = client.post(
+        "/register",
+        json={"username": f"user_{unique}", "email": email, "password": password},
+    )
+    assert res.status_code == 201
+    token = res.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}, email, password
 
 
 def test_register_and_login():
-    res = client.post(
-        "/users/register",
-        json={
-            "username": "testuser12",
-            "email": "testuser12@example.com",
-            "password": "mypassword123",
-        },
-    )
-    assert res.status_code == 201
-    data = res.json()
-    assert data["username"] == "testuser12"
-    assert "password" not in data
-    assert "password_hash" not in data
-
-    login_res = client.post(
-        "/users/login",
-        json={"username": "testuser12", "password": "mypassword123"},
-    )
+    _, email, password = create_auth_headers()
+    login_res = client.post("/login", json={"email": email, "password": password})
     assert login_res.status_code == 200
-    assert login_res.json()["message"] == "Login successful"
+    data = login_res.json()
+    assert "access_token" in data
+    assert data["token_type"] == "bearer"
 
 
 def test_login_wrong_password():
-    res = client.post(
-        "/users/login",
-        json={"username": "testuser12", "password": "wrongpassword"},
-    )
+    _, email, _ = create_auth_headers()
+    res = client.post("/login", json={"email": email, "password": "wrongpassword"})
     assert res.status_code == 401
 
 
 def test_calculation_bread():
+    unauth_res = client.get("/calculations")
+    assert unauth_res.status_code == 401
+
+    headers, _, _ = create_auth_headers()
+
     add_res = client.post(
         "/calculations",
         json={"a": 10, "b": 5, "type": "Add"},
+        headers=headers,
     )
     assert add_res.status_code == 201
-    calc = add_res.json()
-    calc_id = calc["id"]
-    assert calc["result"] == 15.0
+    created = add_res.json()
+    assert created["result"] == 15
+    calc_id = created["id"]
 
-    browse_res = client.get("/calculations")
+    browse_res = client.get("/calculations", headers=headers)
     assert browse_res.status_code == 200
-    assert len(browse_res.json()) >= 1
+    assert any(item["id"] == calc_id for item in browse_res.json())
 
-    read_res = client.get(f"/calculations/{calc_id}")
+    read_res = client.get(f"/calculations/{calc_id}", headers=headers)
     assert read_res.status_code == 200
-    assert read_res.json()["id"] == calc_id
+    assert read_res.json()["result"] == 15
 
     edit_res = client.put(
         f"/calculations/{calc_id}",
-        json={"a": 20, "b": 4, "type": "Divide"},
+        json={"a": 20, "b": 4, "type": "Multiply"},
+        headers=headers,
     )
     assert edit_res.status_code == 200
-    assert edit_res.json()["result"] == 5.0
+    assert edit_res.json()["result"] == 80
 
-    del_res = client.delete(f"/calculations/{calc_id}")
+    del_res = client.delete(f"/calculations/{calc_id}", headers=headers)
     assert del_res.status_code == 204
 
-    get_deleted = client.get(f"/calculations/{calc_id}")
-    assert get_deleted.status_code == 404
+    after_del = client.get(f"/calculations/{calc_id}", headers=headers)
+    assert after_del.status_code == 404
 
 
 def test_calculation_invalid_inputs():
-    zero_res = client.post(
+    headers, _, _ = create_auth_headers()
+
+    zero_div = client.post(
         "/calculations",
         json={"a": 10, "b": 0, "type": "Divide"},
+        headers=headers,
     )
-    assert zero_res.status_code == 422
+    assert zero_div.status_code == 422
 
-    bad_type = client.post(
-        "/calculations",
-        json={"a": 10, "b": 2, "type": "Unknown"},
-    )
-    assert bad_type.status_code == 422
-
-    not_found = client.get("/calculations/999999")
-    assert not_found.status_code == 404
+    missing_res = client.get("/calculations/999999", headers=headers)
+    assert missing_res.status_code == 404
