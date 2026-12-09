@@ -1,42 +1,43 @@
-from typing import Optional, Dict, Type
-from app.models import (
-    Calculation,
-    AddCalculation,
-    SubtractCalculation,
-    MultiplyCalculation,
-    DivideCalculation,
-)
+from typing import Optional
+from app.models import Calculation
 
 
 class CalculationFactory:
-    _operations: Dict[str, Type[Calculation]] = {
-        "Add": AddCalculation,
-        "Sub": SubtractCalculation,
-        "Multiply": MultiplyCalculation,
-        "Divide": DivideCalculation,
-    }
+    """Factory class responsible for validating operands and instantiating Calculation models."""
 
-    @classmethod
+    @staticmethod
     def create_calculation(
-        cls,
         calc_type: str,
         a: float,
         b: float,
         user_id: Optional[int] = None,
     ) -> Calculation:
-        normalized_type = "Sub" if calc_type == "Subtract" else calc_type
-        operation_cls = cls._operations.get(normalized_type)
-        if operation_cls is None:
-            raise ValueError(
-                f"Unsupported calculation type: '{calc_type}'. "
-                f"Expected one of {list(cls._operations.keys())}."
-            )
+        """Compute the result for supported arithmetic operations and return a Calculation ORM instance."""
+        if calc_type == "Add":
+            result = a + b
+        elif calc_type == "Sub":
+            result = a - b
+        elif calc_type == "Multiply":
+            result = a * b
+        elif calc_type == "Divide":
+            if b == 0:
+                raise ValueError("Division by zero is not allowed")
+            result = a / b
+        elif calc_type == "Power":
+            if abs(b) > 1000:
+                raise ValueError("Exponent is too large")
+            result = float(a ** b)
+        elif calc_type == "Modulus":
+            if b == 0:
+                raise ValueError("Modulus by zero is not allowed")
+            result = a % b
+        else:
+            raise ValueError(f"Invalid calculation type: {calc_type}")
 
-        instance = operation_cls(
-            a=float(a),
-            b=float(b),
-            type=normalized_type,
+        return Calculation(
+            a=a,
+            b=b,
+            type=calc_type,
+            result=result,
             user_id=user_id,
         )
-        instance.result = instance.compute()
-        return instance
