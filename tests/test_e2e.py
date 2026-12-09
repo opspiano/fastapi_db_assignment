@@ -170,3 +170,89 @@ def test_calculations_negative():
         page.click("#addCalcBtn")
         expect(page.locator("#message")).to_contain_text("Division by zero is not allowed")
         browser.close()
+
+
+def test_advanced_operations_and_stats_e2e():
+    """E2E test for Power/Modulus calculations and live summary statistics updates."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.goto(f"{BASE_URL}/login.html")
+        page.fill("#email", TEST_EMAIL)
+        page.fill("#password", TEST_PASSWORD)
+        page.click("#loginBtn")
+        expect(page.locator("#message")).to_contain_text("Login successful!")
+
+        page.goto(f"{BASE_URL}/calculations.html")
+
+        page.fill("#calcA", "2")
+        page.select_option("#calcType", "Power")
+        page.fill("#calcB", "6")
+        page.click("#addCalcBtn")
+        expect(page.locator("#message")).to_contain_text("Calculation added! Result: 64")
+        expect(page.locator("#statTotal")).to_have_text("1")
+        expect(page.locator("#statMostUsed")).to_have_text("Power")
+
+        page.fill("#calcA", "10")
+        page.select_option("#calcType", "Modulus")
+        page.fill("#calcB", "3")
+        page.click("#addCalcBtn")
+        expect(page.locator("#message")).to_contain_text("Calculation added! Result: 1")
+        expect(page.locator("#statTotal")).to_have_text("2")
+
+        page.locator(".delete-btn").first.click()
+        expect(page.locator("#message")).to_contain_text("Calculation deleted!")
+        page.locator(".delete-btn").first.click()
+        expect(page.locator("#message")).to_contain_text("Calculation deleted!")
+        browser.close()
+
+
+def test_profile_and_password_change_e2e():
+    """E2E test covering registration, profile update, password change, and re-login."""
+    flow_email = f"profile_{uuid.uuid4().hex[:8]}@example.com"
+    old_pw = "startpass123"
+    new_pw = "updatedpass789"
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page()
+
+        page.goto(f"{BASE_URL}/register.html")
+        page.fill("#email", flow_email)
+        page.fill("#password", old_pw)
+        page.fill("#confirmPassword", old_pw)
+        page.click("#registerBtn")
+        expect(page.locator("#message")).to_contain_text("Registration successful!")
+
+        page.goto(f"{BASE_URL}/profile.html")
+        expect(page.locator("#profileEmail")).to_have_value(flow_email)
+
+        page.fill("#profileUsername", f"user_{uuid.uuid4().hex[:6]}")
+        page.click("#saveProfileBtn")
+        expect(page.locator("#message")).to_contain_text("Profile updated successfully!")
+
+        page.fill("#currentPassword", old_pw)
+        page.fill("#newPassword", new_pw)
+        page.fill("#confirmNewPassword", "mismatch123")
+        page.click("#changePasswordBtn")
+        expect(page.locator("#message")).to_contain_text("New passwords do not match")
+
+        page.fill("#currentPassword", old_pw)
+        page.fill("#newPassword", new_pw)
+        page.fill("#confirmNewPassword", new_pw)
+        page.click("#changePasswordBtn")
+        expect(page.locator("#message")).to_contain_text("Password updated successfully!")
+
+        page.click("#logoutBtn")
+        expect(page).to_have_url(f"{BASE_URL}/login.html")
+
+        page.fill("#email", flow_email)
+        page.fill("#password", old_pw)
+        page.click("#loginBtn")
+        expect(page.locator("#message")).to_contain_text("Invalid email or password")
+
+        page.fill("#email", flow_email)
+        page.fill("#password", new_pw)
+        page.click("#loginBtn")
+        expect(page.locator("#message")).to_contain_text("Login successful!")
+        browser.close()

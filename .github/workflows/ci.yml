@@ -43,6 +43,9 @@ jobs:
           pip install -r requirements.txt
           playwright install --with-deps chromium
 
+      - name: Run database migrations
+        run: alembic upgrade head
+
       - name: Start FastAPI server and run all tests
         run: |
           uvicorn app.main:app --host 127.0.0.1 --port 8000 &
