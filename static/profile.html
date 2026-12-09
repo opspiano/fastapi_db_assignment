@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User Profile & Security - FastAPI Calculator</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f4f6f8;
+      margin: 0;
+      padding: 24px;
+    }
+    .container {
+      max-width: 620px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 24px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #e5e7eb;
+      padding-bottom: 12px;
+      margin-bottom: 20px;
+    }
+    .nav-links a {
+      margin-right: 12px;
+      color: #2563eb;
+      text-decoration: none;
+      font-size: 14px;
+    }
+    .section {
+      margin-bottom: 24px;
+      padding: 16px;
+      background-color: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+    }
+    h3 {
+      margin-top: 0;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      margin-top: 10px;
+      margin-bottom: 4px;
+    }
+    input {
+      width: 100%;
+      padding: 8px;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    button {
+      margin-top: 14px;
+      padding: 9px 14px;
+      background-color: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button.secondary {
+      margin-top: 0;
+      background-color: #6b7280;
+    }
+    #message {
+      margin-bottom: 14px;
+      font-size: 14px;
+      min-height: 20px;
+    }
+    .error {
+      color: #dc2626;
+    }
+    .success {
+      color: #16a34a;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h2>User Profile</h2>
+      <div class="nav-links">
+        <a href="/calculations.html">Calculations</a>
+        <a href="/profile.html">Profile</a>
+        <button type="button" id="logoutBtn" class="secondary">Logout</button>
+      </div>
+    </div>
+
+    <div id="authNotice" class="error hidden">
+      Please <a href="/login.html">login</a> first to manage your profile.
+    </div>
+
+    <div id="profileSection">
+      <div id="message"></div>
+
+      <div class="section">
+        <h3>Account Information</h3>
+        <form id="profileForm" novalidate>
+          <label for="profileUsername">Username</label>
+          <input type="text" id="profileUsername" placeholder="Username">
+
+          <label for="profileEmail">Email</label>
+          <input type="email" id="profileEmail" placeholder="you@example.com">
+
+          <button type="submit" id="saveProfileBtn">Update Profile</button>
+        </form>
+      </div>
+
+      <div class="section">
+        <h3>Change Password</h3>
+        <form id="passwordForm" novalidate>
+          <label for="currentPassword">Current Password</label>
+          <input type="password" id="currentPassword" placeholder="Enter current password">
+
+          <label for="newPassword">New Password</label>
+          <input type="password" id="newPassword" placeholder="At least 6 characters">
+
+          <label for="confirmNewPassword">Confirm New Password</label>
+          <input type="password" id="confirmNewPassword" placeholder="Re-enter new password">
+
+          <button type="submit" id="changePasswordBtn">Change Password</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem("access_token");
+    const messageEl = document.getElementById("message");
+    const authNotice = document.getElementById("authNotice");
+    const profileSection = document.getElementById("profileSection");
+
+    function showMessage(text, isError) {
+      messageEl.textContent = text;
+      messageEl.className = isError ? "error" : "success";
+    }
+
+    function extractError(data, fallback) {
+      if (!data || !data.detail) {
+        return fallback;
+      }
+      if (Array.isArray(data.detail)) {
+        return data.detail[0].msg || fallback;
+      }
+      return String(data.detail);
+    }
+
+    async function loadProfile() {
+      if (!token) {
+        authNotice.classList.remove("hidden");
+        profileSection.classList.add("hidden");
+        return;
+      }
+      const res = await fetch("/users/me", {
+        headers: { "Authorization": "Bearer " + token }
+      });
+      if (!res.ok) {
+        authNotice.classList.remove("hidden");
+        profileSection.classList.add("hidden");
+        return;
+      }
+      const user = await res.json();
+      document.getElementById("profileUsername").value = user.username;
+      document.getElementById("profileEmail").value = user.email;
+    }
+
+    document.getElementById("profileForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = document.getElementById("profileUsername").value.trim();
+      const email = document.getElementById("profileEmail").value.trim();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      if (!username) {
+        showMessage("Username cannot be empty", true);
+        return;
+      }
+      if (!emailRegex.test(email)) {
+        showMessage("Please enter a valid email address", true);
+        return;
+      }
+
+      const res = await fetch("/users/me", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + token
+        },
+        body: JSON.stringify({ username, email })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showMessage("Profile updated successfully!", false);
+      } else {
+        showMessage(extractError(data, "Failed to update profile"), true);
+      }
+    });
+
+    document.getElementById("passwordForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const currentPassword = document.getElementById("currentPassword").value;
+      const newPassword = document.getElementById("newPassword").value;
+      const confirmNewPassword = document.getElementById("confirmNewPassword").value;
+
+      if (!currentPassword || !newPassword) {
+        showMessage("All password fields are required", true);
+        return;
+      }
+      if (newPassword.length < 6) {
+        showMessage("New password must be at least 6 characters", true);
+        return;
+      }
+      if (newPassword !== confirmNewPassword) {
+        showMessage("New passwords do not match", true);
+        return;
+      }
+
+      const res = await fetch("/users/change-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + token
+        },
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showMessage("Password updated successfully!", false);
+        document.getElementById("currentPassword").value = "";
+        document.getElementById("newPassword").value = "";
+        document.getElementById("confirmNewPassword").value = "";
+      } else {
+        showMessage(extractError(data, "Failed to change password"), true);
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("access_token");
+      window.location.href = "/login.html";
+    });
+
+    loadProfile();
+  </script>
+</body>
+</html>

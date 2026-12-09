@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Calculations BREAD - FastAPI Calculator</title>
+  <title>Calculations BREAD & Stats - FastAPI Calculator</title>
   <style>
     body {
       font-family: Arial, sans-serif;
@@ -12,7 +12,7 @@
       padding: 24px;
     }
     .container {
-      max-width: 780px;
+      max-width: 820px;
       margin: 0 auto;
       background: #ffffff;
       padding: 24px;
@@ -26,6 +26,34 @@
       border-bottom: 1px solid #e5e7eb;
       padding-bottom: 12px;
       margin-bottom: 20px;
+    }
+    .header a {
+      margin-right: 12px;
+      color: #2563eb;
+      text-decoration: none;
+      font-size: 14px;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .stat-card {
+      background-color: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 6px;
+      padding: 12px;
+      text-align: center;
+    }
+    .stat-card span {
+      display: block;
+      font-size: 12px;
+      color: #4b5563;
+    }
+    .stat-card strong {
+      font-size: 18px;
+      color: #1e3a8a;
     }
     .row {
       display: flex;
@@ -106,6 +134,7 @@
       <h2>My Calculations</h2>
       <div>
         <span id="userEmail"></span>
+        <a href="/profile.html" id="profileLink">Profile</a>
         <button type="button" id="logoutBtn" class="secondary">Logout</button>
       </div>
     </div>
@@ -115,6 +144,25 @@
     </div>
 
     <div id="appSection">
+      <div id="statsBox" class="stats-grid">
+        <div class="stat-card">
+          <span>Total Calculations</span>
+          <strong id="statTotal">0</strong>
+        </div>
+        <div class="stat-card">
+          <span>Average Operand A</span>
+          <strong id="statAvgA">0</strong>
+        </div>
+        <div class="stat-card">
+          <span>Average Result</span>
+          <strong id="statAvgResult">0</strong>
+        </div>
+        <div class="stat-card">
+          <span>Most Used Op</span>
+          <strong id="statMostUsed">-</strong>
+        </div>
+      </div>
+
       <h3>Add Calculation</h3>
       <form id="addForm" novalidate>
         <div class="row">
@@ -129,6 +177,8 @@
               <option value="Sub">Sub (-)</option>
               <option value="Multiply">Multiply (*)</option>
               <option value="Divide">Divide (/)</option>
+              <option value="Power">Power (^)</option>
+              <option value="Modulus">Modulus (%)</option>
             </select>
           </div>
           <div class="field">
@@ -164,6 +214,8 @@
                 <option value="Sub">Sub (-)</option>
                 <option value="Multiply">Multiply (*)</option>
                 <option value="Divide">Divide (/)</option>
+                <option value="Power">Power (^)</option>
+                <option value="Modulus">Modulus (%)</option>
               </select>
             </div>
             <div class="field">
@@ -200,11 +252,21 @@
     const messageEl = document.getElementById("message");
     const authNotice = document.getElementById("authNotice");
     const appSection = document.getElementById("appSection");
-    const allowedTypes = ["Add", "Sub", "Multiply", "Divide"];
+    const allowedTypes = ["Add", "Sub", "Multiply", "Divide", "Power", "Modulus"];
 
     function showMessage(text, isError) {
       messageEl.textContent = text;
       messageEl.className = isError ? "error" : "success";
+    }
+
+    function extractError(data, fallback) {
+      if (!data || !data.detail) {
+        return fallback;
+      }
+      if (Array.isArray(data.detail)) {
+        return data.detail[0].msg || fallback;
+      }
+      return String(data.detail);
     }
 
     function validateInputs(aRaw, bRaw, type) {
@@ -214,7 +276,7 @@
       if (!allowedTypes.includes(type)) {
         return "Invalid operation type";
       }
-      if (type === "Divide" && Number(bRaw) === 0) {
+      if ((type === "Divide" || type === "Modulus") && Number(bRaw) === 0) {
         return "Division by zero is not allowed";
       }
       return null;
@@ -237,6 +299,19 @@
       const user = await res.json();
       document.getElementById("userEmail").textContent = user.email + " ";
       return true;
+    }
+
+    async function loadStats() {
+      const res = await fetch("/calculations/stats", {
+        headers: { "Authorization": "Bearer " + token }
+      });
+      if (res.ok) {
+        const stats = await res.json();
+        document.getElementById("statTotal").textContent = stats.total_calculations;
+        document.getElementById("statAvgA").textContent = stats.average_a;
+        document.getElementById("statAvgResult").textContent = stats.average_result;
+        document.getElementById("statMostUsed").textContent = stats.most_used_operation || "-";
+      }
     }
 
     async function loadCalculations() {
@@ -277,6 +352,7 @@
       document.querySelectorAll(".delete-btn").forEach((btn) => {
         btn.addEventListener("click", () => deleteCalculation(btn.dataset.id));
       });
+      await loadStats();
     }
 
     async function viewCalculation(id) {
@@ -353,7 +429,7 @@
         document.getElementById("calcB").value = "";
         await loadCalculations();
       } else {
-        showMessage(data.detail || "Failed to add calculation", true);
+        showMessage(extractError(data, "Failed to add calculation"), true);
       }
     });
 
@@ -388,7 +464,7 @@
         document.getElementById("editBox").classList.add("hidden");
         await loadCalculations();
       } else {
-        showMessage(data.detail || "Failed to update calculation", true);
+        showMessage(extractError(data, "Failed to update calculation"), true);
       }
     });
 
