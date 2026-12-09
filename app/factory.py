@@ -2,7 +2,7 @@ from typing import Optional
 from app.models import (
     Calculation,
     AddCalculation,
-    SubCalculation,
+    SubtractCalculation,
     MultiplyCalculation,
     DivideCalculation,
     PowerCalculation,
@@ -15,7 +15,8 @@ class CalculationFactory:
 
     _registry = {
         "Add": AddCalculation,
-        "Sub": SubCalculation,
+        "Sub": SubtractCalculation,
+        "Subtract": SubtractCalculation,
         "Multiply": MultiplyCalculation,
         "Divide": DivideCalculation,
         "Power": PowerCalculation,

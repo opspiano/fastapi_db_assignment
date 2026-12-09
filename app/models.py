@@ -69,7 +69,7 @@ class AddCalculation(Calculation):
         return self.a + self.b
 
 
-class SubCalculation(Calculation):
+class SubtractCalculation(Calculation):
     """Polymorphic calculation subclass for subtraction."""
 
     __mapper_args__ = {
@@ -78,6 +78,9 @@ class SubCalculation(Calculation):
 
     def get_result(self) -> float:
         return self.a - self.b
+
+
+SubCalculation = SubtractCalculation
 
 
 class MultiplyCalculation(Calculation):
