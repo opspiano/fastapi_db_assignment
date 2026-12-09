@@ -27,6 +27,7 @@ jobs:
 
     env:
       DATABASE_URL: postgresql://user:password@localhost:5432/test_db
+      SECRET_KEY: ci_test_secret_key
 
     steps:
       - name: Check out repository
@@ -55,7 +56,7 @@ jobs:
             fi
             sleep 1
           done
-          pytest -v
+          pytest --cov=app --cov-report=term-missing -v
 
   deploy:
     needs: test
