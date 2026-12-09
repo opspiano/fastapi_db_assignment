@@ -57,7 +57,7 @@ def test_factory_divide_by_zero():
 
 def test_factory_invalid_type():
     with pytest.raises(ValueError, match="Unsupported calculation type"):
-        CalculationFactory.create_calculation("Modulus", 10, 3)
+        CalculationFactory.create_calculation("InvalidOp", 10, 3)
 
 
 def test_schema_calculation_create_valid():
@@ -74,7 +74,7 @@ def test_schema_calculation_create_zero_divisor():
 
 def test_schema_calculation_create_invalid_type():
     with pytest.raises(ValidationError):
-        CalculationCreate(a=10, b=5, type="Power")
+        CalculationCreate(a=10, b=5, type="InvalidOp")
 
 
 def test_schema_calculation_create_invalid_operands():

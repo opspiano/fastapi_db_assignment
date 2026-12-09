@@ -27,7 +27,7 @@ jobs:
 
     env:
       DATABASE_URL: postgresql://user:password@localhost:5432/test_db
-      SECRET_KEY: ci_test_secret_key
+      SECRET_KEY: ci_test_secret_key_at_least_32_bytes_long
 
     steps:
       - name: Check out repository

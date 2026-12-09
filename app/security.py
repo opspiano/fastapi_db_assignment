@@ -3,7 +3,7 @@ import os
 import bcrypt
 import jwt
 
-SECRET_KEY = os.getenv("SECRET_KEY", "supersecretjwtkeyforclassproject")
+SECRET_KEY = os.getenv("SECRET_KEY", "supersecretjwtkeyforclassproject_32bytes_min")
 ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
 
