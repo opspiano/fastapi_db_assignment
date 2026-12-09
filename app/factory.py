@@ -34,7 +34,7 @@ class CalculationFactory:
         """Instantiate the matching Calculation subclass, validate operands, and compute result."""
         calc_cls = cls._registry.get(calc_type)
         if not calc_cls:
-            raise ValueError(f"Invalid calculation type: {calc_type}")
+            raise ValueError(f"Unsupported calculation type: {calc_type}")
 
         calc = calc_cls(a=a, b=b, user_id=user_id)
         calc.result = calc.get_result()
