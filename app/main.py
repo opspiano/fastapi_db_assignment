@@ -1,4 +1,5 @@
 from collections import Counter
+import logging
 from pathlib import Path
 from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, Header, status
@@ -29,6 +30,12 @@ from app.security import (
     decode_access_token,
 )
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("fastapi_calculator")
+
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="FastAPI Calculator & User Management API")
@@ -43,6 +50,7 @@ def get_current_user(
 ) -> User:
     """Decode the Bearer JWT token from the Authorization header and return the authenticated User."""
     if not authorization or not authorization.startswith("Bearer "):
+        logger.warning("Unauthorized access attempt: missing or malformed Bearer header")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing or invalid token",
@@ -51,7 +59,8 @@ def get_current_user(
     try:
         payload = decode_access_token(token)
         user_id = payload.get("user_id")
-    except jwt.PyJWTError:
+    except jwt.PyJWTError as exc:
+        logger.warning("JWT verification failed: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token",
@@ -59,6 +68,7 @@ def get_current_user(
 
     db_user = db.query(User).filter(User.id == user_id).first()
     if not db_user:
+        logger.warning("JWT referenced non-existent user_id=%s", user_id)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found",
@@ -111,6 +121,7 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
         (User.username == username_value) | (User.email == user.email)
     ).first()
     if existing_user:
+        logger.info("Registration rejected due to duplicate email/username: %s", user.email)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Username or email already registered",
@@ -124,6 +135,7 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
     db.add(db_user)
     db.commit()
     db.refresh(db_user)
+    logger.info("New user registered: id=%s email=%s", db_user.id, db_user.email)
 
     token = create_access_token({"sub": db_user.email, "user_id": db_user.id})
     return {
@@ -145,11 +157,13 @@ def login_user(user: UserLogin, db: Session = Depends(get_db)):
         db_user = db.query(User).filter(User.username == user.username).first()
 
     if not db_user or not verify_password(user.password, db_user.password_hash):
+        logger.warning("Failed login attempt for email=%s username=%s", user.email, user.username)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
         )
 
+    logger.info("User logged in: id=%s email=%s", db_user.id, db_user.email)
     token = create_access_token({"sub": db_user.email, "user_id": db_user.id})
     return {
         "access_token": token,
@@ -163,11 +177,13 @@ def login_user(user: UserLogin, db: Session = Depends(get_db)):
 
 @app.post("/users/register", response_model=UserAuthResponse, status_code=status.HTTP_201_CREATED)
 def register_user_alias(user: UserCreate, db: Session = Depends(get_db)):
+    """Alias route for user registration."""
     return register_user(user, db)
 
 
 @app.post("/users/login")
 def login_user_alias(user: UserLogin, db: Session = Depends(get_db)):
+    """Alias route for user login."""
     return login_user(user, db)
 
 
@@ -218,6 +234,7 @@ def update_current_user(
 
     db.commit()
     db.refresh(current_user)
+    logger.info("User profile updated: id=%s", current_user.id)
     return current_user
 
 
@@ -246,16 +263,19 @@ def change_current_user_password(
 
     current_user.password_hash = hash_password(payload.new_password)
     db.commit()
+    logger.info("User password changed: id=%s", current_user.id)
     return {"message": "Password updated successfully"}
 
 
 @app.post("/users/", response_model=UserAuthResponse, status_code=status.HTTP_201_CREATED)
 def create_user(user: UserCreate, db: Session = Depends(get_db)):
+    """Create user endpoint compatible with legacy user tests."""
     return register_user(user, db)
 
 
 @app.get("/users/{user_id}", response_model=UserRead)
 def read_user(user_id: int, db: Session = Depends(get_db)):
+    """Retrieve a user record by ID."""
     db_user = db.query(User).filter(User.id == user_id).first()
     if not db_user:
         raise HTTPException(
@@ -341,12 +361,13 @@ def add_calculation(
             b=calc.b,
             user_id=current_user.id,
         )
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
     db.add(db_calc)
     db.commit()
     db.refresh(db_calc)
+    logger.info("Calculation created: id=%s type=%s user_id=%s", db_calc.id, db_calc.type, current_user.id)
     return db_calc
 
 
@@ -376,8 +397,8 @@ def edit_calculation(
 
     try:
         temp_calc = CalculationFactory.create_calculation(new_type, new_a, new_b)
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
     db.query(Calculation).filter(Calculation.id == calc_id).update({
         "a": new_a,
@@ -387,6 +408,7 @@ def edit_calculation(
     })
     db.commit()
     db.expire_all()
+    logger.info("Calculation updated: id=%s user_id=%s", calc_id, current_user.id)
     return db.query(Calculation).filter(Calculation.id == calc_id).first()
 
 
@@ -421,4 +443,5 @@ def delete_calculation(
         )
     db.delete(db_calc)
     db.commit()
+    logger.info("Calculation deleted: id=%s user_id=%s", calc_id, current_user.id)
     return None

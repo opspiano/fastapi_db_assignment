@@ -10,3 +10,4 @@ httpx
 PyJWT
 playwright
 alembic
+pytest-cov
